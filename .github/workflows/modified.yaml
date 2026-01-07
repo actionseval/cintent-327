@@ -1,0 +1,153 @@
+name: CI
+
+env:
+  PROJECT_NAME: pfhedge
+  PYTHON_VERSION: "3.9"
+
+# CINTENT >> MANUAL_TRIGGER
+# on:
+#   push:
+#     branches:
+#       - main
+#       - develop
+#       - release/*
+#       - hotfix/*
+#   pull_request:
+#     branches:
+#       - main
+#       - develop
+#       - release/*
+#       - hotfix/*
+#   workflow_dispatch:
+on: [repository_dispatch, workflow_dispatch]
+
+jobs:
+  test:
+    name: Test
+
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        # CINTENT >> REMOVE_MATRIX
+        # python-version: ["3.8", "3.9", "3.10", "3.11", "3.12"]
+        # torch-version: ["1.9.0", "1.13.1", "2.0.0", "2.4.0"]
+        # # pytorch 1.9.0 does not support python 3.10, 3.11
+        # exclude:
+        #   - python-version: "3.10"
+        #     torch-version: "1.9.0"
+        #   - python-version: "3.11"
+        #     torch-version: "1.9.0"
+        #   - python-version: "3.12"
+        #     torch-version: "1.9.0"
+        #   - python-version: "3.12"
+        #     torch-version: "1.13.1"
+        #   - python-version: "3.12"
+        #     torch-version: "2.0.0"
+        python-version: ["3.12"]
+        torch-version: ["2.4.0"]
+    steps:
+      # CINTENT >> CHANGE_VERSION
+      # - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
+
+      # CINTENT >> INSERT_CINTENT
+      - uses: JavidDitty/setup-cintent@a606c80c34ec190c6a20dea33d6d58ddb6c4e0cc
+
+      - uses: actions/setup-python@v2
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install
+        run: |
+          pip install poetry
+          poetry install
+          poetry run pip uninstall -y torch
+          poetry run pip install torch==${{ matrix.torch-version }}
+
+      - name: Run doctest
+        run: make doctest
+
+      - name: Run pytest
+        run: make test-cov
+
+      - name: Upload codecov report
+        uses: codecov/codecov-action@v1
+        if: ${{ matrix.python-version == '3.9' && matrix.torch-version == '1.13.1' }}
+
+      # CINTENT >> INSERT_CINTENT
+      - name: Upload CIntent Artifacts
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ env.CINTENT_ARTIFACT_NAME }}
+          path: ${{ env.CINTENT_LOGS }}
+
+  lint:
+    name: Lint (pysen)
+    runs-on: ubuntu-latest
+    outputs:
+      status: ${{ job.status }}
+    steps:
+      # CINTENT >> CHANGE_VERSION
+      # - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
+
+      # CINTENT >> INSERT_CINTENT
+      - uses: JavidDitty/setup-cintent@a606c80c34ec190c6a20dea33d6d58ddb6c4e0cc
+
+      - uses: actions/setup-python@v2
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - run: pip install poetry && poetry install
+
+      - run: make lint
+
+      # CINTENT >> INSERT_CINTENT
+      - name: Upload CIntent Artifacts
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ env.CINTENT_ARTIFACT_NAME }}
+          path: ${{ env.CINTENT_LOGS }}
+
+  format:
+    name: Format
+    runs-on: ubuntu-latest
+    needs: lint
+    if: ${{ always() && needs.lint.outputs.status == 'failure' }}
+    steps:
+      # CINTENT >> CHANGE_VERSION
+      # - uses: actions/checkout@v2
+      - uses: actions/checkout@v2
+
+      # CINTENT >> INSERT_CINTENT
+      - uses: JavidDitty/setup-cintent@a606c80c34ec190c6a20dea33d6d58ddb6c4e0cc
+
+      - uses: actions/setup-python@v2
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - run: pip install poetry && poetry install
+
+      - run: make format
+
+      # CINTENT >> REMOVE_COMMIT
+      # - name: Create pull request
+      #   uses: peter-evans/create-pull-request@v3
+      #   with:
+      #     author: GitHub Actions <action@github.com>
+      #     base: ${{ github.event.pull_request.head.ref }}
+      #     commit-message: Automated Format
+      #     delete-branch: true
+      #     branch-suffix: short-commit-hash
+      #     title: Automated Format
+
+      # CINTENT >> INSERT_CINTENT
+      - name: Upload CIntent Artifacts
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ env.CINTENT_ARTIFACT_NAME }}
+          path: ${{ env.CINTENT_LOGS }}
